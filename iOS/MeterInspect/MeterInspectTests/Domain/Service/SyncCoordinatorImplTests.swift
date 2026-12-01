@@ -1,0 +1,179 @@
+import Foundation
+import Testing
+@testable import MeterInspect
+
+@MainActor
+struct SyncCoordinatorImplTests {
+
+    var concurrencyTracker: SyncConcurrencyTracker?
+
+    // MARK: - Mocks
+
+    final class MockMetadataSyncing: MetadataSyncing {
+
+        var shouldFail = false
+        private(set) var syncCallCount = 0
+
+        var concurrencyTracker: SyncConcurrencyTracker?
+
+        func syncPendingMetadata() async throws {
+            syncCallCount += 1
+
+            await concurrencyTracker?.taskStarted()
+            defer {
+                Task {
+                    await concurrencyTracker?.taskFinished()
+                }
+            }
+
+            try await Task.sleep(for: .milliseconds(200))
+
+            if shouldFail {
+                throw SyncTestError.failed
+            }
+        }
+    }
+
+    final class MockVideoSyncing: VideoSyncing {
+
+        var shouldFail = false
+        private(set) var syncCallCount = 0
+        var concurrencyTracker: SyncConcurrencyTracker?
+
+        func syncPendingVideos() async throws {
+            await concurrencyTracker?.taskStarted()
+
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+
+                if shouldFail {
+                    throw SyncTestError.failed
+                }
+
+                await concurrencyTracker?.taskFinished()
+            } catch {
+                await concurrencyTracker?.taskFinished()
+                throw error
+            }
+        }
+    }
+
+    enum SyncTestError: Error {
+        case failed
+    }
+
+    // MARK: - Test Helpers
+
+    private func makeSUT(
+        metadataSyncing: MockMetadataSyncing? = nil,
+        videoSyncing: MockVideoSyncing? = nil
+    ) -> (
+        sut: SyncCoordinatorImpl,
+        metadataSyncing: MockMetadataSyncing,
+        videoSyncing: MockVideoSyncing
+    ) {
+        let metadataSyncing = metadataSyncing ?? MockMetadataSyncing()
+        let videoSyncing = videoSyncing ?? MockVideoSyncing()
+
+        let sut = SyncCoordinatorImpl(
+            metadataSyncing: metadataSyncing,
+            videoSyncService: videoSyncing
+        )
+
+        return (sut, metadataSyncing, videoSyncing)
+    }
+
+    @Test
+    func synchronize_callsBothSyncServices() async {
+        // Given
+        let context = makeSUT()
+
+        // When
+        await context.sut.synchronize()
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 1)
+        #expect(context.videoSyncing.syncCallCount == 1)
+    }
+
+    @Test
+    func synchronize_metadataFailure_doesNotBlockVideoSync() async {
+        // Given
+        let metadataSyncing = MockMetadataSyncing()
+        metadataSyncing.shouldFail = true
+
+        let context = makeSUT(
+            metadataSyncing: metadataSyncing
+        )
+
+        // When
+        await context.sut.synchronize()
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 1)
+        #expect(context.videoSyncing.syncCallCount == 1)
+    }
+
+    @Test
+    func synchronize_videoFailure_doesNotBlockMetadataSync() async {
+        // Given
+        let videoSyncing = MockVideoSyncing()
+        videoSyncing.shouldFail = true
+
+        let context = makeSUT(
+            videoSyncing: videoSyncing
+        )
+
+        // When
+        await context.sut.synchronize()
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 1)
+        #expect(context.videoSyncing.syncCallCount == 1)
+    }
+
+    actor SyncConcurrencyTracker {
+
+        private(set) var activeTasks = 0
+        private(set) var maximumConcurrentTasks = 0
+
+        func taskStarted() {
+            activeTasks += 1
+            maximumConcurrentTasks = max(
+                maximumConcurrentTasks,
+                activeTasks
+            )
+        }
+
+        func taskFinished() {
+            activeTasks -= 1
+        }
+
+        func maxConcurrency() -> Int {
+            maximumConcurrentTasks
+        }
+    }
+
+    @Test
+    func synchronize_runsMetadataAndVideoSyncConcurrently() async {
+        // Given
+        let tracker = SyncConcurrencyTracker()
+
+        let metadataSyncing = MockMetadataSyncing()
+        let videoSyncing = MockVideoSyncing()
+
+        metadataSyncing.concurrencyTracker = tracker
+        videoSyncing.concurrencyTracker = tracker
+
+        let context = makeSUT(
+            metadataSyncing: metadataSyncing,
+            videoSyncing: videoSyncing
+        )
+
+        // When
+        await context.sut.synchronize()
+
+        // Then
+        #expect(await tracker.maxConcurrency() == 2)
+    }
+}
