@@ -41,6 +41,8 @@ struct SyncCoordinatorImplTests {
         var concurrencyTracker: SyncConcurrencyTracker?
 
         func syncPendingVideos() async throws {
+            syncCallCount += 1
+
             await concurrencyTracker?.taskStarted()
 
             do {
