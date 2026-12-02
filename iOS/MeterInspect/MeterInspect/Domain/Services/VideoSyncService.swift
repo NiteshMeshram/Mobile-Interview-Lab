@@ -1,16 +1,44 @@
 import Foundation
 import UIKit
 
-struct VideoSyncService {
+struct VideoSyncService: VideoSyncing {
+    private let repository: InspectionRepository
+    private let videoUploader: InspectionVideoUploading
 
-    // MARK: - Properties
+    init(
+        repository: InspectionRepository,
+        videoUploader: InspectionVideoUploading
+    ) {
+        self.repository = repository
+        self.videoUploader = videoUploader
+    }
 
-    // MARK: - Initialization
+    func syncPendingVideos() async throws {
 
-    // MARK: - Lifecycle
+        let inspections = try await repository.fetchAll()
 
-    // MARK: - Actions
+        let pendingInspections = inspections.filter {
+            ($0.videoSyncStatus == .pending ||
+             $0.videoSyncStatus == .failed) &&
+            $0.videoFilePath != nil
+        }
 
-    // MARK: - Private Methods
+        for var inspection in pendingInspections {
+
+            inspection.videoSyncStatus = .uploading
+            try await repository.update(inspection)
+
+            do {
+                try await videoUploader.uploadVideo(for: inspection)
+
+                inspection.videoSyncStatus = .uploaded
+                try await repository.update(inspection)
+
+            } catch {
+                inspection.videoSyncStatus = .failed
+                try await repository.update(inspection)
+            }
+        }
+    }
 }
 
