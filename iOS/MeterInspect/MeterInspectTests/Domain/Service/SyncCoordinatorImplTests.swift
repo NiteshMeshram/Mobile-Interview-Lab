@@ -68,7 +68,8 @@ struct SyncCoordinatorImplTests {
 
     private func makeSUT(
         metadataSyncing: MockMetadataSyncing? = nil,
-        videoSyncing: MockVideoSyncing? = nil
+        videoSyncing: MockVideoSyncing? = nil,
+        networkMonitor: NetworkMonitor? = nil
     ) -> (
         sut: SyncCoordinatorImpl,
         metadataSyncing: MockMetadataSyncing,
@@ -79,7 +80,8 @@ struct SyncCoordinatorImplTests {
 
         let sut = SyncCoordinatorImpl(
             metadataSyncing: metadataSyncing,
-            videoSyncService: videoSyncing
+            videoSyncService: videoSyncing,
+            networkMonitor: networkMonitor
         )
 
         return (sut, metadataSyncing, videoSyncing)
@@ -178,4 +180,104 @@ struct SyncCoordinatorImplTests {
         // Then
         #expect(await tracker.maxConcurrency() == 2)
     }
+
+    @Test
+    func networkBecomesAvailable_triggersSynchronization() async {
+        // Given
+        let pathMonitor = MockCoordinatorNetworkPathMonitor()
+        let networkMonitor = NetworkMonitor(monitor: pathMonitor)
+
+        let context = makeSUT(
+            networkMonitor: networkMonitor
+        )
+
+        // When
+        pathMonitor.simulateConnection(isConnected: true)
+
+        // Allow the connectivity callback and sync tasks to complete.
+        try? await Task.sleep(for: .milliseconds(500))
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 1)
+        #expect(context.videoSyncing.syncCallCount == 1)
+
+        networkMonitor.stopMonitoring()
+    }
+
+    @Test
+    func networkIsUnavailable_doesNotTriggerSynchronization() async {
+        // Given
+        let pathMonitor = MockCoordinatorNetworkPathMonitor()
+        let networkMonitor = NetworkMonitor(monitor: pathMonitor)
+
+        let context = makeSUT(
+            networkMonitor: networkMonitor
+        )
+
+        // When
+        pathMonitor.simulateConnection(isConnected: false)
+        try? await Task.sleep(for: .milliseconds(300))
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 0)
+        #expect(context.videoSyncing.syncCallCount == 0)
+
+        networkMonitor.stopMonitoring()
+    }
+
+    @Test
+    func networkBecomesUnavailable_doesNotTriggerSynchronization() async {
+        // Given
+        let pathMonitor = MockCoordinatorNetworkPathMonitor()
+        let networkMonitor = NetworkMonitor(monitor: pathMonitor)
+
+        let context = makeSUT(
+            networkMonitor: networkMonitor
+        )
+
+        // When
+        pathMonitor.simulateConnection(isConnected: true)
+        try? await Task.sleep(for: .milliseconds(500))
+
+        pathMonitor.simulateConnection(isConnected: false)
+        try? await Task.sleep(for: .milliseconds(300))
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 1)
+        #expect(context.videoSyncing.syncCallCount == 1)
+
+        networkMonitor.stopMonitoring()
+    }
+
+
+    @Test
+    func networkReconnects_triggersSynchronizationAgain() async {
+        // Given
+        let pathMonitor = MockCoordinatorNetworkPathMonitor()
+        let networkMonitor = NetworkMonitor(monitor: pathMonitor)
+
+        let context = makeSUT(
+            networkMonitor: networkMonitor
+        )
+
+        // When - First connection
+        pathMonitor.simulateConnection(isConnected: true)
+        try? await Task.sleep(for: .milliseconds(500))
+
+        // When - Network disconnects
+        pathMonitor.simulateConnection(isConnected: false)
+        try? await Task.sleep(for: .milliseconds(100))
+
+        // When - Network reconnects
+        pathMonitor.simulateConnection(isConnected: true)
+        try? await Task.sleep(for: .milliseconds(500))
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 2)
+        #expect(context.videoSyncing.syncCallCount == 2)
+
+        networkMonitor.stopMonitoring()
+    }
+
+    
 }
