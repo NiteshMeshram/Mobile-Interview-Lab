@@ -69,7 +69,8 @@ struct SyncCoordinatorImplTests {
     private func makeSUT(
         metadataSyncing: MockMetadataSyncing? = nil,
         videoSyncing: MockVideoSyncing? = nil,
-        networkMonitor: NetworkMonitor? = nil
+        networkMonitor: NetworkMonitor? = nil,
+        errorReporter: MockSyncErrorReporter? = nil
     ) -> (
         sut: SyncCoordinatorImpl,
         metadataSyncing: MockMetadataSyncing,
@@ -81,7 +82,8 @@ struct SyncCoordinatorImplTests {
         let sut = SyncCoordinatorImpl(
             metadataSyncing: metadataSyncing,
             videoSyncService: videoSyncing,
-            networkMonitor: networkMonitor
+            networkMonitor: networkMonitor,
+            errorReporter: errorReporter
         )
 
         return (sut, metadataSyncing, videoSyncing)
@@ -279,5 +281,99 @@ struct SyncCoordinatorImplTests {
         networkMonitor.stopMonitoring()
     }
 
-    
+    @Test
+    func synchronize_ignoresRequestWhileSynchronizationIsInProgress() async {
+        // Given
+        let context = makeSUT()
+
+        // When - Start the first synchronization
+        let firstSyncTask = Task {
+            await context.sut.synchronize()
+        }
+
+        // Allow the first synchronization to start.
+        try? await Task.sleep(for: .milliseconds(50))
+
+        // Request another synchronization while the first is running.
+        await context.sut.synchronize()
+
+        // Then - The second request should be ignored.
+        #expect(context.metadataSyncing.syncCallCount == 1)
+        #expect(context.videoSyncing.syncCallCount == 1)
+
+        await firstSyncTask.value
+    }
+
+    @Test
+    func synchronize_allowsNewRequestAfterPreviousSyncCompletes() async {
+        // Given
+        let context = makeSUT()
+
+        // When - First synchronization
+        await context.sut.synchronize()
+
+        // When - Second synchronization after completion
+        await context.sut.synchronize()
+
+        // Then
+        #expect(context.metadataSyncing.syncCallCount == 2)
+        #expect(context.videoSyncing.syncCallCount == 2)
+    }
+
+    @Test
+    func synchronize_metadataFailure_reportsMetadataError() async {
+        // Given
+        let metadataSyncing = MockMetadataSyncing()
+        metadataSyncing.shouldFail = true
+
+        let errorReporter = MockSyncErrorReporter()
+
+        let context = makeSUT(
+            metadataSyncing: metadataSyncing,
+            errorReporter: errorReporter
+        )
+
+        // When
+        await context.sut.synchronize()
+
+        // Then
+        #expect(errorReporter.reportedOperations.count == 1)
+        #expect(errorReporter.reportedOperations.first == .metadata)
+    }
+
+    @Test
+    func synchronize_videoFailure_reportsVideoError() async {
+        // Given
+        let videoSyncing = MockVideoSyncing()
+        videoSyncing.shouldFail = true
+
+        let errorReporter = MockSyncErrorReporter()
+
+        let context = makeSUT(
+            videoSyncing: videoSyncing,
+            errorReporter: errorReporter
+        )
+
+        // When
+        await context.sut.synchronize()
+
+        // Then
+        #expect(errorReporter.reportedOperations.count == 1)
+        #expect(errorReporter.reportedOperations.first == .video)
+    }
+
+}
+
+final class MockSyncErrorReporter: SyncErrorReporting {
+
+    private(set) var reportedOperations: [SyncOperation] = []
+    private(set) var reportedErrors: [Error] = []
+
+    func reportSyncError(
+        error: Error,
+        for operation: SyncOperation
+    ) {
+        reportedErrors.append(error)
+        reportedOperations.append(operation)
+    }
 }

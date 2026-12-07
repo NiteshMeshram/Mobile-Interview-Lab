@@ -7,6 +7,7 @@ final class SyncCoordinatorImpl: SyncCoordinator {
     private let metadataSyncing: MetadataSyncing
     private let videoSyncing: VideoSyncing
     private let networkMonitor: NetworkMonitor?
+    private var errorReporter: SyncErrorReporting? = nil
 
     private var connectivityCancellable: AnyCancellable?
     private var isSynchronizing = false
@@ -15,11 +16,13 @@ final class SyncCoordinatorImpl: SyncCoordinator {
     init(
         metadataSyncing: MetadataSyncing,
         videoSyncService: VideoSyncing,
-        networkMonitor: NetworkMonitor? = nil
+        networkMonitor: NetworkMonitor? = nil,
+        errorReporter: SyncErrorReporting? = nil
     ) {
         self.metadataSyncing = metadataSyncing
         self.videoSyncing = videoSyncService
         self.networkMonitor = networkMonitor
+        self.errorReporter = errorReporter ?? ConsoleSyncErrorReporter()
 
         observeConnectivity()
     }
@@ -43,7 +46,10 @@ final class SyncCoordinatorImpl: SyncCoordinator {
             try await metadataSyncing.syncPendingMetadata()
 
         } catch {
-            // TODO: Add metadata sync error reporting.
+            errorReporter?.reportSyncError(
+                error: error,
+                for: .metadata
+            )
 
         }
 
@@ -54,7 +60,10 @@ final class SyncCoordinatorImpl: SyncCoordinator {
             try await videoSyncing.syncPendingVideos()
 
         } catch {
-            // TODO: Add video sync error reporting.
+            errorReporter?.reportSyncError(
+                error: error,
+                for: .video
+            )
 
         }
 
