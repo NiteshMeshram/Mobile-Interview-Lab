@@ -30,6 +30,11 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		0068079E30C6BADD0051085A /* backend */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = backend;
+			sourceTree = "<group>";
+		};
 		00C79E18309C7053006E00F0 /* MeterInspect */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MeterInspect;
@@ -75,6 +80,7 @@
 		00C79E0D309C7053006E00F0 = {
 			isa = PBXGroup;
 			children = (
+				0068079E30C6BADD0051085A /* backend */,
 				00C79E18309C7053006E00F0 /* MeterInspect */,
 				00C79E26309C7056006E00F0 /* MeterInspectTests */,
 				00C79E30309C7056006E00F0 /* MeterInspectUITests */,
@@ -108,6 +114,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				0068079E30C6BADD0051085A /* backend */,
 				00C79E18309C7053006E00F0 /* MeterInspect */,
 			);
 			name = MeterInspect;
