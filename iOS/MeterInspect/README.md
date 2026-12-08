@@ -20,6 +20,7 @@ MeterInspect is a SwiftUI-based iOS POC designed for field employees who inspect
 
 ## Technology Stack
 
+### iOS Application
 - Swift and SwiftUI
 - MVVM + Clean Architecture
 - Swift Concurrency
@@ -30,7 +31,20 @@ MeterInspect is a SwiftUI-based iOS POC designed for field employees who inspect
 - Cloudinary and hosted REST APIs
 - XCTest and XCUITest
 
+### Backend
+- Node.js
+- Express.js
+- TypeScript
+- MongoDB Atlas
+- Mongoose
+- Multer for video uploads
+- REST APIs
+
 ## Documentation
+
+- [Backend Setup Guide](backend/README.md) – Backend prerequisites, MongoDB Atlas configuration, environment setup, and local development instructions.
+
+Additional project documentation and architecture diagrams will be added as the project evolves.
 
 Detailed project documentation is maintained separately:
 
