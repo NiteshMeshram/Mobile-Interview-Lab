@@ -135,6 +135,123 @@ class VideoController {
             });
         }
     }
+
+     /**
+     * Verifies video metadata in MongoDB against the actual R2 object.
+     * This endpoint is read-only.
+     */
+    async verify(req: Request, res: Response): Promise<void> {
+        try {
+            const { id } = req.params;
+
+            if (!id) {
+                res.status(400).json({
+                    status: "error",
+                    message: "Inspection ID is required",
+                });
+                return;
+            }
+
+            // Step 1: Fetch inspection from MongoDB.
+            const inspection = await InspectionModel.findOne({ id });
+
+            if (!inspection) {
+                res.status(404).json({
+                    status: "error",
+                    message: "Inspection not found",
+                });
+                return;
+            }
+
+            // Step 2: Verify video metadata exists in MongoDB.
+            if (
+                !inspection.videoObjectKey ||
+                !inspection.videoFileName ||
+                !inspection.videoContentType ||
+                inspection.videoFileSize == null ||
+                !inspection.videoUploadedAt
+            ) {
+                res.status(404).json({
+                    status: "error",
+                    message: "Video metadata not found in MongoDB",
+                    verification: {
+                        mongodb: {
+                            exists: false,
+                        },
+                        cloudflareR2: {
+                            checked: false,
+                        },
+                    },
+                });
+                return;
+            }
+
+            // Step 3: Check the actual object in Cloudflare R2.
+            const r2Metadata =
+                await VideoStorageService.getMetadata(
+                    inspection.videoObjectKey
+                );
+
+            if (!r2Metadata) {
+                res.status(200).json({
+                    status: "success",
+                    message: "Video verification completed",
+                    verification: {
+                        mongodb: {
+                            exists: true,
+                            objectKey: inspection.videoObjectKey,
+                            fileName: inspection.videoFileName,
+                            contentType: inspection.videoContentType,
+                            fileSize: inspection.videoFileSize,
+                            uploadedAt: inspection.videoUploadedAt,
+                        },
+                        cloudflareR2: {
+                            exists: false,
+                        },
+                        metadataMatches: false,
+                    },
+                });
+                return;
+            }
+
+            // Step 4: Compare MongoDB and R2 metadata.
+            const metadataMatches =
+                r2Metadata.contentType ===
+                    inspection.videoContentType &&
+                r2Metadata.contentLength ===
+                    inspection.videoFileSize;
+
+            res.status(200).json({
+                status: "success",
+                message: "Video verification completed",
+                verification: {
+                    mongodb: {
+                        exists: true,
+                        objectKey: inspection.videoObjectKey,
+                        fileName: inspection.videoFileName,
+                        contentType: inspection.videoContentType,
+                        fileSize: inspection.videoFileSize,
+                        uploadedAt: inspection.videoUploadedAt,
+                    },
+                    cloudflareR2: {
+                        exists: true,
+                        contentType: r2Metadata.contentType,
+                        fileSize: r2Metadata.contentLength,
+                        lastModified: r2Metadata.lastModified,
+                        etag: r2Metadata.etag,
+                    },
+                    metadataMatches,
+                },
+            });
+        } catch (error) {
+            console.error("Video verification failed:", error);
+
+            res.status(500).json({
+                status: "error",
+                message: "Failed to verify video",
+            });
+        }
+    }
 }
 
 export default new VideoController();

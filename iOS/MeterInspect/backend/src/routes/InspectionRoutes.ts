@@ -29,4 +29,10 @@ router.post(
     (req, res) => VideoController.upload(req, res)
 );
 
+// Inspection video verification API
+router.get(
+    "/:id/video/verify",
+    (req, res) => VideoController.verify(req, res)
+);
+
 export default router;
