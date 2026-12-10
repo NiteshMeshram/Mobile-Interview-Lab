@@ -67,7 +67,7 @@ export class InspectionService {
                 },
             },
             {
-                new: true,
+                returnDocument: "after",
                 runValidators: true,
             }
         ).exec();
