@@ -1,6 +1,8 @@
 
 import { Router } from "express";
 import InspectionController from "../controllers/InspectionController.js";
+import VideoController from "../controllers/VideoController.js";
+import videoUpload from "../middleware/VideoUploadMiddleware.js";
 
 const router = Router();
 
@@ -18,6 +20,13 @@ router.get("/:id", (req, res) =>
 
 router.put("/:id", (req, res) =>
     InspectionController.update(req, res)
+);
+
+// Inspection video upload API
+router.post(
+    "/:id/video",
+    videoUpload.single("video"),
+    (req, res) => VideoController.upload(req, res)
 );
 
 export default router;
