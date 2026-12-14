@@ -6,7 +6,6 @@ import Testing
 struct SyncCoordinatorImplTests {
 
     var concurrencyTracker: SyncConcurrencyTracker?
-
     // MARK: - Mocks
 
     final class MockMetadataSyncing: MetadataSyncing {
@@ -14,22 +13,26 @@ struct SyncCoordinatorImplTests {
         var shouldFail = false
         private(set) var syncCallCount = 0
 
+        var suspensionGate: SyncSuspensionGate?
         var concurrencyTracker: SyncConcurrencyTracker?
 
         func syncPendingMetadata() async throws {
             syncCallCount += 1
 
+            await suspensionGate?.pause()
             await concurrencyTracker?.taskStarted()
-            defer {
-                Task {
-                    await concurrencyTracker?.taskFinished()
+
+            do {
+                try await Task.sleep(for: .milliseconds(200))
+
+                if shouldFail {
+                    throw SyncTestError.failed
                 }
-            }
 
-            try await Task.sleep(for: .milliseconds(200))
-
-            if shouldFail {
-                throw SyncTestError.failed
+                await concurrencyTracker?.taskFinished()
+            } catch {
+                await concurrencyTracker?.taskFinished()
+                throw error
             }
         }
     }
@@ -87,6 +90,41 @@ struct SyncCoordinatorImplTests {
         )
 
         return (sut, metadataSyncing, videoSyncing)
+    }
+
+    actor SyncSuspensionGate {
+
+        private var hasStarted = false
+
+        private var startContinuation:
+        CheckedContinuation<Void, Never>?
+
+        private var releaseContinuation:
+        CheckedContinuation<Void, Never>?
+
+        func pause() async {
+            hasStarted = true
+
+            startContinuation?.resume()
+            startContinuation = nil
+
+            await withCheckedContinuation { continuation in
+                releaseContinuation = continuation
+            }
+        }
+
+        func waitUntilStarted() async {
+            guard !hasStarted else { return }
+
+            await withCheckedContinuation { continuation in
+                startContinuation = continuation
+            }
+        }
+
+        func release() {
+            releaseContinuation?.resume()
+            releaseContinuation = nil
+        }
     }
 
     @Test
@@ -284,23 +322,27 @@ struct SyncCoordinatorImplTests {
     @Test
     func synchronize_ignoresRequestWhileSynchronizationIsInProgress() async {
         // Given
-        let context = makeSUT()
+        let gate = SyncSuspensionGate()
+        let metadataSyncing = MockMetadataSyncing()
+        metadataSyncing.suspensionGate = gate
 
-        // When - Start the first synchronization
+        let context = makeSUT(metadataSyncing: metadataSyncing)
+
+        // When
         let firstSyncTask = Task {
             await context.sut.synchronize()
         }
 
-        // Allow the first synchronization to start.
-        try? await Task.sleep(for: .milliseconds(50))
+        await gate.waitUntilStarted()
 
-        // Request another synchronization while the first is running.
+        // Request another synchronization while the first is paused.
         await context.sut.synchronize()
 
-        // Then - The second request should be ignored.
+        // Then
         #expect(context.metadataSyncing.syncCallCount == 1)
         #expect(context.videoSyncing.syncCallCount == 1)
 
+        await gate.release()
         await firstSyncTask.value
     }
 

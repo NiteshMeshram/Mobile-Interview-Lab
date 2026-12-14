@@ -1,5 +1,5 @@
 
-import { Schema, model, type InferSchemaType } from "mongoose";
+import mongoose, { Schema, model, type InferSchemaType } from "mongoose";
 
 const inspectionSchema = new Schema(
     {
@@ -27,6 +27,29 @@ const inspectionSchema = new Schema(
             type: Date,
             required: true,
         },
+
+         // Video metadata
+        videoObjectKey: {
+            type: String,
+            default: null,
+        },
+        videoFileName: {
+            type: String,
+            default: null,
+        },
+        videoContentType: {
+            type: String,
+            default: null,
+        },
+        videoFileSize: {
+            type: Number,
+            default: null,
+            min: 0,
+        },
+        videoUploadedAt: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,
@@ -37,6 +60,8 @@ const inspectionSchema = new Schema(
 
 export type InspectionDocument = InferSchemaType<typeof inspectionSchema>;
 
-const InspectionModel = model("Inspection", inspectionSchema);
+const InspectionModel =
+    mongoose.models.Inspection ||
+    model("Inspection", inspectionSchema);
 
 export default InspectionModel;
