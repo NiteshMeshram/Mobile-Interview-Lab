@@ -1,3 +1,4 @@
+
 import SwiftUI
 import SwiftData
 
@@ -6,30 +7,49 @@ struct MeterInspectApp: App {
 
     let appStartupService: AppStartupService
     let inspectionRepository: SwiftDataInspectionRepository
-    let apiClient = APIClientImpl()
+    let sharedModelContainer: ModelContainer
 
     init() {
-
-        // 1. Create SwiftData container
+        // 1. Create one shared SwiftData container.
         let container = Self.createModelContainer()
         sharedModelContainer = container
 
-        // 2. Create one shared inspection repository
+        // 2. Create the shared inspection repository.
         let repository = SwiftDataInspectionRepository(
             modelContext: container.mainContext
         )
         inspectionRepository = repository
 
-        // 3. Create startup recovery service
+        // 3. Configure API dependencies.
+        let configuration = APIConfiguration()
+        let requestBuilder = RequestBuilder(
+            configuration: configuration
+        )
+        let apiClient = APIClientImpl()
+
+        // 4. Create metadata API service.
+        let metadataUploader = InspectionAPIService(
+            apiClient: apiClient,
+            requestBuilder: requestBuilder
+        )
+
+        // 5. Create metadata synchronization service.
+        let metadataSyncService = MetadataSyncService(
+            repository: repository,
+            metadataUploader: metadataUploader
+        )
+
+        // 6. Create startup recovery service.
         let recoveryService = SyncRecoveryService(
             repository: repository
         )
 
-        // 4. Synchronization will be connected when
-        // backend and video uploader implementations are ready.
-        let syncCoordinator = DeferredSyncCoordinator()
+        // 7. Create metadata-only sync coordinator.
+        let syncCoordinator = MetadataOnlySyncCoordinator(
+            metadataSyncing: metadataSyncService
+        )
 
-        // 5. Create startup service
+        // 8. Create startup service.
         appStartupService = AppStartupService(
             syncRecoveryService: recoveryService,
             syncCoordinator: syncCoordinator
@@ -37,7 +57,6 @@ struct MeterInspectApp: App {
     }
 
     private static func createModelContainer() -> ModelContainer {
-
         let schema = Schema([
             InspectionEntity.self,
             CustomerEntity.self,
@@ -60,7 +79,6 @@ struct MeterInspectApp: App {
             )
 
             return container
-
         } catch {
             fatalError(
                 "Failed to initialize SwiftData container: \(error)"
@@ -68,41 +86,10 @@ struct MeterInspectApp: App {
         }
     }
 
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            InspectionEntity.self,
-            CustomerEntity.self,
-            MeterEntity.self
-        ])
-
-        let configuration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: false
-        )
-
-        do {
-            let container = try ModelContainer(
-                for: schema,
-                configurations: [configuration]
-            )
-
-            try SampleDataSeeder.seedIfNeeded(
-                context: container.mainContext
-            )
-
-            return container
-
-        } catch {
-            fatalError("Failed to initialize SwiftData container: \(error)")
-        }
-    }()
-
     var body: some Scene {
         WindowGroup {
             InspectionListView(
-                repository: SwiftDataInspectionRepository(
-                    modelContext: sharedModelContainer.mainContext
-                ),
+                repository: inspectionRepository,
                 customerRepository: SwiftDataCustomerRepository(
                     modelContext: sharedModelContainer.mainContext
                 ),
@@ -118,11 +105,24 @@ struct MeterInspectApp: App {
     }
 }
 
-// Temporary coordinator until backend integration is ready.
+// MARK: - Metadata-only Sync Coordinator
+
 @MainActor
-private final class DeferredSyncCoordinator: SyncCoordinator {
+private final class MetadataOnlySyncCoordinator: SyncCoordinator {
+
+    private let metadataSyncing: MetadataSyncing
+
+    init(metadataSyncing: MetadataSyncing) {
+        self.metadataSyncing = metadataSyncing
+    }
 
     func synchronize() async {
-        // Intentionally deferred.
+        do {
+            try await metadataSyncing.syncPendingMetadata()
+        } catch {
+            print(
+                "[Metadata Sync Error] \(error.localizedDescription)"
+            )
+        }
     }
 }

@@ -32,10 +32,11 @@ final class InspectionAPIService: InspectionMetadataUploading {
             body: body
         )
 
-        // 4. Execute API request
-        let _: InspectionResponseDTO = try await apiClient.sendRequest(
+        // 4. Decode backend response envelope.
+        let _: APIResponseDTO<InspectionResponseDTO> =
+        try await apiClient.sendRequest(
             request,
-            responseType: InspectionResponseDTO.self
+            responseType: APIResponseDTO<InspectionResponseDTO>.self
         )
     }
 }
