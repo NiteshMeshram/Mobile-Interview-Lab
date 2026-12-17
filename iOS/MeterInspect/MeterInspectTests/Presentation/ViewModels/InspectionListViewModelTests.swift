@@ -8,6 +8,10 @@ struct InspectionListViewModelTests {
 
     // MARK: - Test Helpers
 
+    private struct MockSyncCoordinator: SyncCoordinator {
+        func synchronize() async {}
+    }
+
     private func makeCustomer(
         id: UUID = UUID(),
         name: String = "Rahul Sharma"
@@ -53,19 +57,31 @@ struct InspectionListViewModelTests {
         inspectionRepository: MockInspectionRepository? = nil,
         customerRepository: MockCustomerRepository? = nil,
         meterRepository: MockMeterRepository? = nil,
-        videoStorageService: MockVideoStorageService? = nil
+        videoStorageService: MockVideoStorageService? = nil,
+        syncCoordinator: SyncCoordinator? = nil
     ) -> InspectionListViewModel {
 
-        let inspectionRepository = inspectionRepository ?? MockInspectionRepository()
-        let customerRepository = customerRepository ?? MockCustomerRepository()
-        let meterRepository = meterRepository ?? MockMeterRepository()
-        let videoStorageService = videoStorageService ?? MockVideoStorageService()
+        let inspectionRepository =
+        inspectionRepository ?? MockInspectionRepository()
+
+        let customerRepository =
+        customerRepository ?? MockCustomerRepository()
+
+        let meterRepository =
+        meterRepository ?? MockMeterRepository()
+
+        let videoStorageService =
+        videoStorageService ?? MockVideoStorageService()
+
+        let syncCoordinator =
+        syncCoordinator ?? MockSyncCoordinator()
 
         return InspectionListViewModel(
             repository: inspectionRepository,
             customerRepository: customerRepository,
             meterRepository: meterRepository,
-            videoStorageService: videoStorageService
+            videoStorageService: videoStorageService,
+            syncCoordinator: syncCoordinator
         )
     }
 
