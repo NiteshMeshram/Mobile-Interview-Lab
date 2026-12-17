@@ -280,4 +280,35 @@ struct SwiftDataInspectionRepositoryTests {
         withExtendedLifetime(container) {}
     }
 
+
+    @Test
+    func updatePersistsMetadataSyncStatus() async throws {
+        let (repository, container) = try makeRepository()
+        var inspection = makeInspection()
+
+        // Initial status should be pending.
+        #expect(inspection.metadataSyncStatus == .pending)
+
+        try await repository.add(inspection)
+
+        // Transition to syncing.
+        inspection.metadataSyncStatus = .syncing
+        try await repository.update(inspection)
+
+        var result = try await repository.fetch(by: inspection.id)
+
+        #expect(result?.metadataSyncStatus == .syncing)
+
+        // Transition to synced.
+        inspection.metadataSyncStatus = .synced
+        try await repository.update(inspection)
+
+        result = try await repository.fetch(by: inspection.id)
+
+        #expect(result?.metadataSyncStatus == .synced)
+
+        withExtendedLifetime(container) {}
+    }
+
+
 }

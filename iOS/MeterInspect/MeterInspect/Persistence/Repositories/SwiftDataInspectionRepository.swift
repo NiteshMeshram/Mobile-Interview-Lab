@@ -67,6 +67,10 @@ final class SwiftDataInspectionRepository: InspectionRepository {
         entity.videoFilePath = inspection.videoFilePath
         entity.status = inspection.status.rawValue
 
+        // Persist synchronization statuses.
+        entity.metadataSyncStatus = inspection.metadataSyncStatus.rawValue
+        entity.videoSyncStatus = inspection.videoSyncStatus.rawValue
+
         try modelContext.save()
     }
 

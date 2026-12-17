@@ -18,18 +18,21 @@ final class InspectionListViewModel: ObservableObject {
     private let repository: InspectionRepository
     private let customerRepository: CustomerRepository
     private let meterRepository: MeterRepository
+    private let syncCoordinator: SyncCoordinator
 
     // MARK: - Initialization
 
     init(repository: InspectionRepository,
          customerRepository: CustomerRepository,
          meterRepository: MeterRepository,
-         videoStorageService: VideoStorageService
+         videoStorageService: VideoStorageService,
+         syncCoordinator: SyncCoordinator
     ) {
         self.repository = repository
         self.customerRepository = customerRepository
         self.meterRepository = meterRepository
         self.videoStorageService = videoStorageService
+        self.syncCoordinator = syncCoordinator
     }
 
     // MARK: - Actions
@@ -85,6 +88,8 @@ final class InspectionListViewModel: ObservableObject {
         )
 
         try await repository.add(inspection)
+
+        await syncCoordinator.synchronize()
 
         inspections = try await repository.fetchAll()
     }

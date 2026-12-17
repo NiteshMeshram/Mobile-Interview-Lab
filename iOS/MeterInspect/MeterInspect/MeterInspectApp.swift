@@ -8,6 +8,8 @@ struct MeterInspectApp: App {
     let appStartupService: AppStartupService
     let inspectionRepository: SwiftDataInspectionRepository
     let sharedModelContainer: ModelContainer
+    let syncCoordinator: SyncCoordinator
+    let backendHealthChecking: BackendHealthChecking
 
     init() {
         // 1. Create one shared SwiftData container.
@@ -27,6 +29,12 @@ struct MeterInspectApp: App {
         )
         let apiClient = APIClientImpl()
 
+        // 4. Create backend health-check service.
+        backendHealthChecking = BackendHealthService(
+            configuration: configuration,
+            apiClient: apiClient
+        )
+
         // 4. Create metadata API service.
         let metadataUploader = InspectionAPIService(
             apiClient: apiClient,
@@ -44,10 +52,12 @@ struct MeterInspectApp: App {
             repository: repository
         )
 
-        // 7. Create metadata-only sync coordinator.
-        let syncCoordinator = MetadataOnlySyncCoordinator(
+        // 7. sync coordinator.
+        let coordinator = MetadataOnlySyncCoordinator(
             metadataSyncing: metadataSyncService
         )
+
+        syncCoordinator = coordinator
 
         // 8. Create startup service.
         appStartupService = AppStartupService(
@@ -95,7 +105,9 @@ struct MeterInspectApp: App {
                 ),
                 meterRepository: SwiftDataMeterRepository(
                     modelContext: sharedModelContainer.mainContext
-                )
+                ),
+                syncCoordinator: syncCoordinator,
+                backendHealthChecking: backendHealthChecking
             )
             .task {
                 await appStartupService.start()
