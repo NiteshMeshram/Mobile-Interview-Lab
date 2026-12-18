@@ -10,6 +10,7 @@ struct MeterInspectApp: App {
     let sharedModelContainer: ModelContainer
     let syncCoordinator: SyncCoordinator
     let backendHealthChecking: BackendHealthChecking
+    let videoStorageService = LocalVideoStorageService()
 
     init() {
         // 1. Create one shared SwiftData container.
@@ -52,14 +53,28 @@ struct MeterInspectApp: App {
             repository: repository
         )
 
-        // 7. sync coordinator.
-        let coordinator = MetadataOnlySyncCoordinator(
-            metadataSyncing: metadataSyncService
+        // 7. Create video API uploader.
+        let videoUploader = InspectionVideoAPIService(
+            configuration: configuration,
+            apiClient: apiClient,
+            videoStorageService: videoStorageService
+        )
+
+        // 8. Create video synchronization service.
+        let videoSyncService = VideoSyncService(
+            repository: repository,
+            videoUploader: videoUploader
+        )
+
+        // 9. Create full sync coordinator.
+        let coordinator = SyncCoordinatorImpl(
+            metadataSyncing: metadataSyncService,
+            videoSyncService: videoSyncService
         )
 
         syncCoordinator = coordinator
 
-        // 8. Create startup service.
+        // 10. Create startup service.
         appStartupService = AppStartupService(
             syncRecoveryService: recoveryService,
             syncCoordinator: syncCoordinator
@@ -114,27 +129,5 @@ struct MeterInspectApp: App {
             }
         }
         .modelContainer(sharedModelContainer)
-    }
-}
-
-// MARK: - Metadata-only Sync Coordinator
-
-@MainActor
-private final class MetadataOnlySyncCoordinator: SyncCoordinator {
-
-    private let metadataSyncing: MetadataSyncing
-
-    init(metadataSyncing: MetadataSyncing) {
-        self.metadataSyncing = metadataSyncing
-    }
-
-    func synchronize() async {
-        do {
-            try await metadataSyncing.syncPendingMetadata()
-        } catch {
-            print(
-                "[Metadata Sync Error] \(error.localizedDescription)"
-            )
-        }
     }
 }

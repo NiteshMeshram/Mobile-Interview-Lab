@@ -27,8 +27,6 @@ struct InspectionMapper {
 
         if entity.videoFilePath == nil {
             videoStatus = .notRequired
-        } else if savedStatus == .notRequired {
-            videoStatus = .pending
         } else {
             videoStatus = savedStatus
         }

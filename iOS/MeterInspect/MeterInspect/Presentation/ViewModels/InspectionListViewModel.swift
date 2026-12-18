@@ -125,10 +125,8 @@ final class InspectionListViewModel: ObservableObject {
 
         inspections = try await repository.fetchAll()
 
-        print(
-            "ATTACH - After refresh:",
-            inspections.first(where: { $0.id == inspectionID })?.videoSyncStatus as Any
-        )
+        // 6. Trigger immediate synchronization.
+        await syncCoordinator.synchronize()
     }
 
     func replaceVideo(
@@ -169,6 +167,8 @@ final class InspectionListViewModel: ObservableObject {
         // 5. Refresh inspection list.
         inspections = try await repository.fetchAll()
 
+        // 6. Trigger immediate synchronization.
+        await syncCoordinator.synchronize()
         return newVideoPath
     }
 
