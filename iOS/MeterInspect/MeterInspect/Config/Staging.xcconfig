@@ -1,0 +1,10 @@
+// MARK: - Environment
+
+APP_ENVIRONMENT = staging
+
+// MARK: - API Configuration
+
+//API_BASE_URL = http:/$()/192.168.1.33:3000
+
+API_BASE_URL = http:/$()/10.28.1.202:3000
+

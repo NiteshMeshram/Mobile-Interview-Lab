@@ -6,6 +6,7 @@ struct InspectionListView: View {
     // MARK: - ViewModel
 
     @StateObject private var viewModel: InspectionListViewModel
+    @StateObject private var backendHealthViewModel: BackendHealthViewModel
     @State private var showingInspectionForm = false
     @State private var selectedInspection: Inspection?
     @State private var showInspectionDetails = false
@@ -17,7 +18,9 @@ struct InspectionListView: View {
     init(
         repository: InspectionRepository,
         customerRepository: CustomerRepository,
-        meterRepository: MeterRepository
+        meterRepository: MeterRepository,
+        syncCoordinator: SyncCoordinator,
+        backendHealthChecking: BackendHealthChecking
     ) {
         self.customerRepository = customerRepository
         self.meterRepository = meterRepository
@@ -27,7 +30,14 @@ struct InspectionListView: View {
                 repository: repository,
                 customerRepository: customerRepository,
                 meterRepository: meterRepository,
-                videoStorageService: LocalVideoStorageService()
+                videoStorageService: LocalVideoStorageService(),
+                syncCoordinator: syncCoordinator
+            )
+        )
+
+        _backendHealthViewModel = StateObject(
+            wrappedValue: BackendHealthViewModel(
+                healthChecking: backendHealthChecking
             )
         )
     }
@@ -35,71 +45,74 @@ struct InspectionListView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if viewModel.isLoading {
-                    ProgressView("Loading inspections...")
-                } else if let errorMessage = viewModel.errorMessage {
-                    ContentUnavailableView(
-                        "Unable to Load Inspections",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(errorMessage)
-                    )
-                } else if viewModel.inspections.isEmpty {
-                    ContentUnavailableView(
-                        "No Inspections Yet",
-                        systemImage: "gauge.with.needle",
-                        description: Text(
-                            "Your meter inspections will appear here."
+            VStack(spacing: 0) {
+                backendHealthIndicator
+                Group {
+                    if viewModel.isLoading {
+                        ProgressView("Loading inspections...")
+                    } else if let errorMessage = viewModel.errorMessage {
+                        ContentUnavailableView(
+                            "Unable to Load Inspections",
+                            systemImage: "exclamationmark.triangle",
+                            description: Text(errorMessage)
                         )
-                    )
-                } else {
-                    List(viewModel.inspections, id: \.id) { inspection in
-                        HStack(alignment: .center, spacing: 12) {
+                    } else if viewModel.inspections.isEmpty {
+                        ContentUnavailableView(
+                            "No Inspections Yet",
+                            systemImage: "gauge.with.needle",
+                            description: Text(
+                                "Your meter inspections will appear here."
+                            )
+                        )
+                    } else {
+                        List(viewModel.inspections, id: \.id) { inspection in
+                            HStack(alignment: .center, spacing: 12) {
 
-                            VStack(alignment: .leading, spacing: 6) {
-                                inspectionRowContent(inspection: inspection)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    inspectionRowContent(inspection: inspection)
 
-                                VideoPickerView(
-                                    hasVideo: inspection.videoFilePath != nil,
-                                    videoSyncStatus: inspection.videoSyncStatus
-                                ) { videoURL in
-                                    try await viewModel.attachVideo(
-                                        inspectionID: inspection.id,
-                                        sourceURL: videoURL
-                                    )
+                                    VideoPickerView(
+                                        hasVideo: inspection.videoFilePath != nil,
+                                        videoSyncStatus: inspection.videoSyncStatus
+                                    ) { videoURL in
+                                        try await viewModel.attachVideo(
+                                            inspectionID: inspection.id,
+                                            sourceURL: videoURL
+                                        )
+                                    }
+                                    .padding(.top, 8)
                                 }
-                                .padding(.top, 8)
-                            }
 
-                            Spacer()
+                                Spacer()
 
-                            Button {
-                                selectedInspection = inspection
-                                showInspectionDetails = true
-                            } label: {
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.secondary)
-                                    .padding(12)
-                                    .contentShape(Rectangle())
+                                Button {
+                                    selectedInspection = inspection
+                                    showInspectionDetails = true
+                                } label: {
+                                    Image(systemName: "chevron.right")
+                                        .foregroundStyle(.secondary)
+                                        .padding(12)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
-            }
-            .navigationTitle("Inspections")
-            .navigationDestination(isPresented: $showInspectionDetails) {
-                if let selectedInspection {
-                    InspectionDetailView(
-                        inspection: selectedInspection,
-                        videoStorageService: viewModel.videoStorageService,
-                        onReplaceVideo: { videoURL in
-                            try await viewModel.replaceVideo(
-                                inspectionID: selectedInspection.id,
-                                sourceURL: videoURL
-                            )
-                        }
-                    )
+                .navigationTitle("Inspections")
+                .navigationDestination(isPresented: $showInspectionDetails) {
+                    if let selectedInspection {
+                        InspectionDetailView(
+                            inspection: selectedInspection,
+                            videoStorageService: viewModel.videoStorageService,
+                            onReplaceVideo: { videoURL in
+                                try await viewModel.replaceVideo(
+                                    inspectionID: selectedInspection.id,
+                                    sourceURL: videoURL
+                                )
+                            }
+                        )
+                    }
                 }
             }
             .toolbar {
@@ -121,6 +134,7 @@ struct InspectionListView: View {
         }
         .task {
             await viewModel.loadInspections()
+            await backendHealthViewModel.checkHealth()
         }
         .padding(.top, 8)
 
@@ -154,6 +168,43 @@ struct InspectionListView: View {
         }
         .padding(.vertical, 4)
     }
+
+    private var healthIndicatorColor: Color {
+        switch backendHealthViewModel.state {
+        case .checking:
+            return .orange
+        case .healthy:
+            return .green
+        case .unavailable:
+            return .red
+        }
+    }
+
+    private var healthIndicatorTitle: String {
+        switch backendHealthViewModel.state {
+        case .checking:
+            return "Checking backend..."
+        case .healthy:
+            return "Backend Connected"
+        case .unavailable:
+            return "Backend Unavailable"
+        }
+    }
+
+    private var backendHealthIndicator: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(healthIndicatorColor)
+                .frame(width: 8, height: 8)
+
+            Text(healthIndicatorTitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
 }
 
 #Preview {
@@ -177,6 +228,25 @@ struct InspectionListView: View {
         ),
         meterRepository: SwiftDataMeterRepository(
             modelContext: context
-        )
+        ),
+        syncCoordinator: PreviewSyncCoordinator(),
+        backendHealthChecking: PreviewBackendHealthChecking()
     )
+}
+
+@MainActor
+private struct PreviewSyncCoordinator: SyncCoordinator {
+    func synchronize() async {}
+}
+
+
+@MainActor
+private struct PreviewBackendHealthChecking: BackendHealthChecking {
+    func checkHealth() async throws -> BackendHealth {
+        BackendHealth(
+            status: "success",
+            message: "Preview backend",
+            timestamp: Date()
+        )
+    }
 }

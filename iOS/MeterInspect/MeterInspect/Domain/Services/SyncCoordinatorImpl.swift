@@ -11,7 +11,7 @@ final class SyncCoordinatorImpl: SyncCoordinator {
 
     private var connectivityCancellable: AnyCancellable?
     private var isSynchronizing = false
-
+    private var needsAnotherPass = false
 
     init(
         metadataSyncing: MetadataSyncing,
@@ -28,17 +28,23 @@ final class SyncCoordinatorImpl: SyncCoordinator {
     }
 
     func synchronize() async {
-        guard !isSynchronizing else { return }
-
-        isSynchronizing = true
-        defer {
-            isSynchronizing = false
+        guard !isSynchronizing else {
+            needsAnotherPass = true
+            return
         }
 
-        async let metadataTask: Void = syncMetadata()
-        async let videoTask: Void = syncVideos()
+        isSynchronizing = true
 
-        _ = await (metadataTask, videoTask)
+        repeat {
+            needsAnotherPass = false
+            async let metadataTask: Void = syncMetadata()
+            async let videoTask: Void = syncVideos()
+
+            _ = await (metadataTask, videoTask)
+
+        } while needsAnotherPass
+
+        isSynchronizing = false
     }
 
     private func syncMetadata() async {

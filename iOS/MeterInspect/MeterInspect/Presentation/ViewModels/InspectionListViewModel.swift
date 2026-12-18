@@ -18,18 +18,21 @@ final class InspectionListViewModel: ObservableObject {
     private let repository: InspectionRepository
     private let customerRepository: CustomerRepository
     private let meterRepository: MeterRepository
+    private let syncCoordinator: SyncCoordinator
 
     // MARK: - Initialization
 
     init(repository: InspectionRepository,
          customerRepository: CustomerRepository,
          meterRepository: MeterRepository,
-         videoStorageService: VideoStorageService
+         videoStorageService: VideoStorageService,
+         syncCoordinator: SyncCoordinator
     ) {
         self.repository = repository
         self.customerRepository = customerRepository
         self.meterRepository = meterRepository
         self.videoStorageService = videoStorageService
+        self.syncCoordinator = syncCoordinator
     }
 
     // MARK: - Actions
@@ -86,6 +89,8 @@ final class InspectionListViewModel: ObservableObject {
 
         try await repository.add(inspection)
 
+        await syncCoordinator.synchronize()
+
         inspections = try await repository.fetchAll()
     }
 
@@ -120,10 +125,8 @@ final class InspectionListViewModel: ObservableObject {
 
         inspections = try await repository.fetchAll()
 
-        print(
-            "ATTACH - After refresh:",
-            inspections.first(where: { $0.id == inspectionID })?.videoSyncStatus as Any
-        )
+        // 6. Trigger immediate synchronization.
+        await syncCoordinator.synchronize()
     }
 
     func replaceVideo(
@@ -164,6 +167,8 @@ final class InspectionListViewModel: ObservableObject {
         // 5. Refresh inspection list.
         inspections = try await repository.fetchAll()
 
+        // 6. Trigger immediate synchronization.
+        await syncCoordinator.synchronize()
         return newVideoPath
     }
 

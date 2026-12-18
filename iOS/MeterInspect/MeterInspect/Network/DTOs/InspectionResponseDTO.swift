@@ -1,6 +1,6 @@
 import Foundation
 
-struct InspectionResponseDTO: Codable, Sendable {
+nonisolated struct InspectionResponseDTO: Codable, Sendable {
     let id: UUID
     let meterID: UUID
     let readings: Decimal

@@ -17,13 +17,13 @@ struct VideoPickerView: View {
                 matching: .videos
             ) {
                 Label(
-                    hasVideo ? "Replace Video" : "Select Meter Video",
+                    hasVideo ? "Replace Video (Unavailable)" : "Select Meter Video",
                     systemImage: hasVideo
                     ? "arrow.triangle.2.circlepath"
                     : "video"
                 )
             }
-            .disabled(isLoading)
+            .disabled(hasVideo)
             .onChange(of: selectedItem) { _, newItem in
                 guard let newItem else { return }
 

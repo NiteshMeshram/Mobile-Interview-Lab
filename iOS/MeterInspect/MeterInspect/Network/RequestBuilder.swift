@@ -2,27 +2,30 @@ import Foundation
 
 struct RequestBuilder {
 
-    private let baseURL: URL
+    private let configuration: APIConfigurationProviding
 
-    init(baseURL: URL) {
-        self.baseURL = baseURL
+    init(configuration: APIConfigurationProviding) {
+        self.configuration = configuration
     }
 
     func buildRequest(
         for endpoint: APIEndpoint,
-        body: Data? = nil
+        body: Data? = nil,
+        contentType: String? = "application/json"
     ) throws -> URLRequest {
 
-        let url = baseURL.appending(path: endpoint.path)
+        let url = configuration.baseURL.appending(path: endpoint.path)
 
         var request = URLRequest(url: url)
         request.httpMethod = endpoint.method.rawValue
         request.httpBody = body
 
-        request.setValue(
-            "application/json",
-            forHTTPHeaderField: "Content-Type"
-        )
+        if let contentType {
+            request.setValue(
+                contentType,
+                forHTTPHeaderField: "Content-Type"
+            )
+        }
 
         request.setValue(
             "application/json",
